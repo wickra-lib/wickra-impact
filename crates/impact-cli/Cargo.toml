@@ -5,6 +5,8 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme.workspace = true
 authors.workspace = true
 description = "The wickra-impact reference CLI: backtest a strategy against the real historical L2 order book."
 

@@ -95,6 +95,7 @@ repository and the documentation site:
 
 - **Repository:** <https://github.com/wickra-lib/wickra-impact>
 - **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
+- **R API page:** <https://impact.wickra.org/api/r>
 - **Runnable example:** [`examples/r/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/r)
 
 - The main project: <https://github.com/wickra-lib/wickra-impact>

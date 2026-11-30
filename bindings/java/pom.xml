@@ -11,7 +11,7 @@
 
   <name>wickra-impact</name>
   <description>The market-impact backtester for the JVM over the Wickra C ABI (FFM/Panama): replace the fill stage with an order-book walk on the real historical L2 book, so slippage is measured, not guessed — byte-identical across every language binding.</description>
-  <url>https://github.com/wickra-lib/wickra-impact</url>
+  <url>https://impact.wickra.org</url>
 
   <licenses>
     <license>

@@ -50,6 +50,8 @@ data-driven core and ten-language binding surface also power
 [wickra-verify](https://github.com/wickra-lib/wickra-verify) and 20 more — see
 [the full list](https://github.com/wickra-lib).
 
+**Site:** [impact.wickra.org](https://impact.wickra.org) — install per language, API pages, benchmarks · **Core docs:** [docs.wickra.org](https://docs.wickra.org) — the indicator catalogue the products share.
+
 > **Status:** early development (0.1.0). The fill engine, the
 > reference CLI, the ten-language binding surface, the golden corpus and the full
 > CI matrix are all in place; 0.1.0 is the first published release.

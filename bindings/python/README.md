@@ -85,6 +85,7 @@ repository and the documentation site:
 
 - **Repository:** <https://github.com/wickra-lib/wickra-impact>
 - **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
+- **Python API page:** <https://impact.wickra.org/api/python>
 - **Runnable example:** [`examples/python/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/python)
 
 Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any

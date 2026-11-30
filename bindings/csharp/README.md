@@ -67,6 +67,7 @@ repository and the documentation site:
 
 - **Repository:** <https://github.com/wickra-lib/wickra-impact>
 - **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
+- **C# API page:** <https://impact.wickra.org/api/csharp>
 - **Runnable example:** [`examples/csharp/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/csharp)
 
 Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
