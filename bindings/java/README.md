@@ -96,6 +96,7 @@ repository and the documentation site:
 
 - **Repository:** <https://github.com/wickra-lib/wickra-impact>
 - **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
+- **Java API page:** <https://impact.wickra.org/api/java>
 - **Runnable example:** [`examples/java/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/java)
 
 - The main project: <https://github.com/wickra-lib/wickra-impact>

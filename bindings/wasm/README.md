@@ -82,6 +82,7 @@ repository and the documentation site:
 
 - **Repository:** <https://github.com/wickra-lib/wickra-impact>
 - **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
+- **WebAssembly API page:** <https://impact.wickra.org/api/wasm>
 - **Runnable example:** [`examples/wasm/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/wasm)
 
 - The main project: <https://github.com/wickra-lib/wickra-impact>

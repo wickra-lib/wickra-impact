@@ -148,6 +148,7 @@ repository and the documentation site:
 
 - **Repository:** <https://github.com/wickra-lib/wickra-impact>
 - **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
+- **C and C++ API page:** <https://impact.wickra.org/api/c>
 - **Runnable example:** [`examples/c/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/c)
 
 - The main project: <https://github.com/wickra-lib/wickra-impact>
