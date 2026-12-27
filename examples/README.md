@@ -6,7 +6,7 @@ One order for ten units, and a book that offers three at 100.1, three at 100.3 a
 ## What every example prints
 
 ```
-wickra-impact 0.2.3
+wickra-impact 0.2.4
 avg slippage: 44.0 bps
 entry price: 100.44
 ```

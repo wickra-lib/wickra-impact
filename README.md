@@ -67,7 +67,7 @@ too: without it they fill no order.
 
 ## Status
 
-**0.2.3 — the current release.** Three fill models, a participation cap and latency work
+**0.2.4 — the current release.** Three fill models, a participation cap and latency work
 in all ten languages. The command line tool alone comes with
 `cargo install wickra-impact`; what is open is in [ROADMAP.md](ROADMAP.md).
 

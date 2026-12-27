@@ -30,14 +30,14 @@ Maven:
 <dependency>
   <groupId>org.wickra</groupId>
   <artifactId>wickra-impact</artifactId>
-  <version>0.2.3</version>
+  <version>0.2.4</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("org.wickra:wickra-impact:0.2.3")
+implementation("org.wickra:wickra-impact:0.2.4")
 ```
 
 The jar holds the engine for every platform and unpacks yours the first time an `Impact`
