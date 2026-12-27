@@ -15,16 +15,18 @@ members = [
 ]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 rust-version = "1.87"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/wickra-lib/wickra-impact"
+homepage = "https://impact.wickra.org"
+readme = "README.md"
 authors = ["wickra-lib"]
 
 [workspace.dependencies]
 # Workspace-internal core, referenced by the CLI, bench and bindings.
-wickra-impact-core = { version = "0.2.3", path = "crates/impact-core" }
+wickra-impact-core = { version = "0.2.4", path = "crates/impact-core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rust_decimal = "1"
@@ -42,9 +44,9 @@ wickra-core = "2.0"
 # "=0.1.4" to the same crate today, but a consumer or a sibling that lands on a
 # newer patch would leave two copies of the engine in one graph, and two copies
 # do not share a BacktestReport or a Candle. Move this with the family.
-wickra-backtest = "=0.2.3"
+wickra-backtest = "=0.2.4"
 # Historical L2 order books IMPACT walks; used behind the `live` feature.
-wickra-exchange = "=0.2.3"
+wickra-exchange = "=0.2.4"
 cbindgen = "0.27"
 criterion = { package = "codspeed-criterion-compat", version = "5.0.1", features = ["html_reports"] }
 proptest = "1"

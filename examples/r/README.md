@@ -1,11 +1,12 @@
 # Wickra Impact examples — R
 
-Runnable R examples for the [Wickra Impact R binding](../../bindings/r). The package compiles a thin
-`.Call` glue layer against the C ABI library, so build the library and install
-the package first (the CI examples job does exactly this):
+`run.R` is a dozen lines around two calls of the [R package](../../bindings/r). Install
+the package on the fill engine of this checkout to try a change of yours:
 
 ```bash
 cargo build -p wickra-impact-c --release
+export WKIMPACT_INC="$PWD/bindings/c/include" WKIMPACT_LIB="$PWD/target/release"
+export LD_LIBRARY_PATH="$WKIMPACT_LIB:$LD_LIBRARY_PATH"     # on Windows: PATH
 R CMD INSTALL bindings/r
 ```
 
@@ -19,4 +20,4 @@ Rscript examples/r/run.R
 
 | Example | What it does |
 |---------|--------------|
-| `run.R` | A runnable R example: back-test a buy-and-hold strategy against a thin order book and print the market impact the walk measured. |
+| `run.R` | Ten units, a thin book, 44 basis points. Set the last `size` in the book to 400 and nothing changes; set the first one to 10 and it is 10. |

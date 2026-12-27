@@ -11,98 +11,75 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for R. `install.packages("wickraimpact", repos = "https://wickra-lib.r-universe.dev")` — over the C ABI via `.Call`, prebuilt library fetched on install.**
+**A backtest that pays for its size — for R. `install.packages("wickraimpact", repos = "https://wickra-lib.r-universe.dev")` — over the C ABI via `.Call`, prebuilt library fetched on install.**
 
-R bindings for the Wickra Impact market-impact backtester over its C ABI hub, via
-`.Call`. A backtest is built from a spec JSON and driven over a JSON boundary, so
-the result is byte-identical to every other Wickra Impact binding.
+The square-root law says that impact grows with the root of the order over the depth. Here
+it stands beside a walk through the recorded book, on the same strategy and the same bars,
+so you can fit its coefficient instead of quoting one.
 
 ## Install
-
-From r-universe:
 
 ```r
 install.packages("wickraimpact", repos = "https://wickra-lib.r-universe.dev")
 ```
 
-The package's `configure` downloads the prebuilt C ABI library for this exact
-version from the GitHub release and bundles it, so an ordinary install needs
-nothing but a C toolchain (Rtools on Windows) for the thin `.Call` glue layer. To
-build against a local checkout instead, point it at the header and library with
-the environment variables below.
+For R 4.1 or later. A C compiler builds the small wrapper, Rtools on Windows; the fill
+engine is downloaded in the version of the package.
 
 ### Building from this repository (contributors)
 
-The C ABI header and shared library are provided out-of-tree through two
-environment variables (set by CI / the installer):
+These two variables keep the installation from downloading:
 
 ```bash
-export WKIMPACT_INC=/path/to/bindings/c/include   # the header dir
-export WKIMPACT_LIB=/path/to/target/release       # the library dir
+cargo build -p wickra-impact-c --release
+export WKIMPACT_INC="$PWD/bindings/c/include" WKIMPACT_LIB="$PWD/target/release"
 R CMD INSTALL bindings/r
-Rscript bindings/r/tests/run_tests.R
+Rscript bindings/r/tests/run_tests.R     # target/release on LD_LIBRARY_PATH, DYLD_LIBRARY_PATH or PATH
 ```
-
-At run time the loader must find the shared library on `LD_LIBRARY_PATH`
-(Linux), `DYLD_LIBRARY_PATH` (macOS) or `PATH` (Windows).
 
 ## Quick start
 
 ```r
 library(wickraimpact)
 
-spec <- paste0(
-  '{"strategy":{"spec_version":1,"symbol":"IMPACT","timeframe":"1h",',
-  '"indicators":{},"entry":{"ge":[{"price":"close"},0]},',
-  '"exit":{"in_position":true},"sizing":{"type":"fixed_qty","qty":10.0},',
-  '"execution":{"order_type":"market","fill_timing":"next_open"}},',
-  '"book_model":{"kind":"orderbook_walk"},',
-  '"participation_cap":1.0,"latency_ms":0}'
-)
+spec <- function(model) sprintf('{
+  "strategy":{"spec_version":1,"symbol":"IMPACT","timeframe":"1h","indicators":{},
+    "entry":{"ge":[{"price":"close"},0]},"exit":{"in_position":true},
+    "sizing":{"type":"fixed_qty","qty":10.0},
+    "execution":{"order_type":"market","fill_timing":"next_open"}},
+  "book_model":%s}', model)
 
-impact <- wkimpact_new(spec)
-response <- wkimpact_command(impact, paste0('{"cmd":"run","data":', data, "}"))
-cat(response)  # the report carries the market impact a naive backtest hides
+run <- '{"cmd":"run","data":{
+  "candles":[{"time":0,"open":100,"high":100,"low":100,"close":100,"volume":1000},
+             {"time":3600,"open":100,"high":103,"low":100,"close":102,"volume":1000}],
+  "books":[{"bids":[{"price":99.9,"size":100}],"asks":[{"price":100.1,"size":100}]},
+           {"bids":[{"price":99.9,"size":100}],
+            "asks":[{"price":100.1,"size":3},{"price":100.3,"size":3},{"price":100.8,"size":4}]}]}}'
+
+bps <- function(model) {
+  answer <- wkimpact_command(wkimpact_new(spec(model)), run)
+  as.numeric(sub('.*"avg_slippage_bps":([0-9.]+).*', "\\1", answer))
+}
+bps('{"kind":"orderbook_walk"}')                # 44
+bps('{"kind":"square_root","coef":0.0044}')     # 44: the order takes the whole side, so coef is the impact
 ```
 
-### Surface
-
-- **`wkimpact_new(spec_json)`** — build a backtest handle from a spec JSON (an
-  external pointer; `"{}"` defers configuration to a later `set_spec`).
-- **`wkimpact_command(impact, cmd_json)`** — apply a command envelope
-  (`{"cmd":"...", ...}`) and return the response JSON. Commands: `set_spec`,
-  `run`, `version`.
-- **`wkimpact_version()`** — the library version.
-
-### Determinism
-
-The fill engine lives only in the Rust core; this binding forwards the command
-string verbatim, so a given request produces the byte-identical report here and
-in every other binding — the exact cross-language golden invariant.
+If the answer has `"ok":false` in it, the run could not be done, and `as.numeric()` warns
+because there is no number; only a text that is no `ImpactSpec` stops the script. The
+commands:
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of R's native `.Call` interface over the C ABI, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+Each evaluation of such a fit over 1 000 bars takes the engine about half a millisecond, at
+1.84 million bars a second for the square root and 1.85 for the walk
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
-- **Runnable example:** [`examples/r/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/r)
-
-- The main project: <https://github.com/wickra-lib/wickra-impact>
-- Documentation: <https://wickra.org>
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **R API page:** <https://impact.wickra.org/api/r>
+- **Example:** [`examples/r/run.R`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/r/run.R)
+- **The formula and its depth:** [IMPACT_MODELS.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/IMPACT_MODELS.md#square_root)
 
 ## Security
 

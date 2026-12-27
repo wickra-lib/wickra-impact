@@ -11,20 +11,16 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for Java. `org.wickra:wickra-impact` — prebuilt native library inside the jar, no JNI, no system dependencies.**
+**A backtest that pays for its size — for Java. `org.wickra:wickra-impact` — prebuilt native library inside the jar, no JNI, no system dependencies.**
 
-JVM bindings for the Wickra Impact market-impact backtester over its C ABI hub,
-using the Foreign Function & Memory API (FFM / Panama). An `Impact` is built from
-a spec JSON and driven over a JSON boundary, so the result is byte-identical to
-every other Wickra Impact binding.
+How much of the book may one order take before the backtest stops being honest? Set a
+participation cap, and what exceeds it stays unfilled and is counted, instead of being
+bought at a price nobody offered.
 
 ## Requirements
 
-- JDK 22+ (the FFM API is stable since Java 22). Run with
-  `--enable-native-access=ALL-UNNAMED`.
-- The native C ABI library, built by `cargo build -p wickra-impact-c`.
-  The binding loads it from the directory named by the `native.lib.dir` system
-  property (the Maven build points it at the workspace `target/debug`).
+**JDK 22 or later.** The JVM wants `--enable-native-access=ALL-UNNAMED`, because the fill
+engine is a native library.
 
 ## Install
 
@@ -34,76 +30,70 @@ Maven:
 <dependency>
   <groupId>org.wickra</groupId>
   <artifactId>wickra-impact</artifactId>
-  <version>0.2.3</version>
+  <version>0.2.4</version>
 </dependency>
 ```
 
 Gradle:
 
 ```kotlin
-implementation("org.wickra:wickra-impact:0.2.3")
+implementation("org.wickra:wickra-impact:0.2.4")
 ```
 
-The native library ships prebuilt per platform inside the jar and is
-extracted automatically on first use. There is nothing to compile.
+The jar holds the engine for every platform and unpacks yours the first time an `Impact`
+is made. Give `-Dnative.lib.dir=<dir>` to load your own build; `mvn test` in this
+repository takes the one `cargo build -p wickra-impact-c` left in `target/debug`.
 
 ## Quick start
 
 ```java
 import org.wickra.impact.Impact;
 
-String spec = "{\"strategy\":{\"spec_version\":1,\"symbol\":\"IMPACT\","
-    + "\"timeframe\":\"1h\",\"indicators\":{},"
-    + "\"entry\":{\"ge\":[{\"price\":\"close\"},0]},\"exit\":{\"in_position\":true},"
-    + "\"sizing\":{\"type\":\"fixed_qty\",\"qty\":10.0},"
-    + "\"execution\":{\"order_type\":\"market\",\"fill_timing\":\"next_open\"}},"
-    + "\"book_model\":{\"kind\":\"orderbook_walk\"},"
-    + "\"participation_cap\":1.0,\"latency_ms\":0}";
+public class Capped {
+    public static void main(String[] args) {
+        // An order for ten units that may take half of what is offered.
+        String spec = """
+            {"strategy":{"spec_version":1,"symbol":"IMPACT","timeframe":"1h","indicators":{},
+               "entry":{"ge":[{"price":"close"},0]},"exit":{"in_position":true},
+               "sizing":{"type":"fixed_qty","qty":10.0},
+               "execution":{"order_type":"market","fill_timing":"next_open"}},
+             "book_model":{"kind":"orderbook_walk"},"participation_cap":0.5}""";
 
-try (Impact impact = new Impact(spec)) {
-    String response = impact.command("{\"cmd\":\"run\",\"data\":" + data + "}");
-    System.out.println(response); // the report carries the impact a naive backtest hides
+        String run = """
+            {"cmd":"run","data":{
+              "candles":[{"time":0,"open":100,"high":100,"low":100,"close":100,"volume":1000},
+                         {"time":3600,"open":100,"high":103,"low":100,"close":102,"volume":1000}],
+              "books":[{"bids":[{"price":99.9,"size":100}],"asks":[{"price":100.1,"size":100}]},
+                       {"bids":[{"price":99.9,"size":100}],
+                        "asks":[{"price":100.1,"size":3},{"price":100.3,"size":3},
+                                {"price":100.8,"size":4}]}]}}""";
+
+        try (Impact impact = new Impact(spec)) {
+            String report = impact.command(run);
+            System.out.println(report.substring(report.indexOf("\"impact_stats\"")));
+            // "impact_stats":{"avg_slippage_bps":18.0,...,"orders_partially_filled":1}}
+        }
+    }
 }
 ```
 
-### Surface
-
-- **`new Impact(specJson)`** — build a backtest handle (`"{}"` defers to a later
-  `set_spec`). Throws `IllegalArgumentException` on an invalid spec.
-- **`command(cmdJson)`** — apply a command envelope (`{"cmd":"...", ...}`) and
-  return the response JSON. Commands: `set_spec`, `run`, `version`.
-- **`Impact.version()`** — the library version.
-- **`close()`** — free the native handle (try-with-resources recommended).
-
-### Determinism
-
-The fill engine lives only in the Rust core; this binding forwards the command
-string verbatim, so a given request produces the byte-identical report here and
-in every other binding — the exact cross-language golden invariant.
+Five units were bought at 18 basis points, and five were not. `new Impact` throws an
+`IllegalArgumentException` if the text is no `ImpactSpec`; a cap of 2 is only found by the
+run, whose answer then is `"ok":false` with the reason. All commands:
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of the Java Foreign Function & Memory API over the C ABI, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+`orderbook_walk` and `linear_impact` both run at about 1.85 million bars a second over
+1 000 bars, `square_root` at 1.84: choose the model by what you know of the book, not by
+its speed
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
-- **Runnable example:** [`examples/java/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/java)
-
-- The main project: <https://github.com/wickra-lib/wickra-impact>
-- Documentation: <https://wickra.org>
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **Java API page:** <https://impact.wickra.org/api/java>
+- **Example:** [`Run.java`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/java/src/main/java/org/wickra/impact/examples/Run.java)
+- **What a cap does to each model:** [IMPACT_MODELS.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/IMPACT_MODELS.md#participation-cap)
 
 ## Security
 

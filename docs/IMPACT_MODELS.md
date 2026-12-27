@@ -20,15 +20,19 @@ See [BOOK_WALK](BOOK_WALK.md) for the worked example.
 
 ## `linear_impact`
 
-An analytic curve: the fill price moves linearly with the fraction of top-of-book
-depth the order consumes.
+An analytic curve: the fill price moves linearly with the fraction of the depth the
+order consumes.
 
 ```
 fill = reference · (1 ± coef · (qty / depth))
 ```
 
 `+` for a buy, `−` for a sell. `coef` is a finite, non-negative impact
-coefficient; `depth` is the inside level's size.
+coefficient; `reference` is the price the engine would have used, the open of the bar for
+`next_open`; `depth` is the size of all levels on the side the order takes from. A book of
+one level with the total size is therefore enough, but there has to be one: without
+`books` the depth is 0, no order is filled, and the report has no trades and no slippage.
+The same holds for `square_root`.
 
 ```json
 { "kind": "linear_impact", "coef": 0.1 }

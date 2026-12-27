@@ -1,26 +1,25 @@
 # Fuzzing Wickra Impact
 
-[`cargo-fuzz`](https://rust-fuzz.github.io/book/cargo-fuzz.html) harnesses for the parsing and stateful entry points of Wickra Impact. Fuzzing requires a nightly Rust toolchain; CI runs every target for 30 seconds on the family's pinned `nightly-2026-07-01`.
+Recorded books have gaps: a side without levels, a size of zero, a price that is not one.
+The walk divides by what it took and by the mid. These
+[cargo-fuzz](https://rust-fuzz.github.io/book/cargo-fuzz.html) targets try to make it, or
+the arithmetic of the latency, panic.
 
 ## Setup
 
 ```bash
 cargo install cargo-fuzz
-rustup toolchain install nightly-2026-07-01
+rustup toolchain install nightly-2026-07-01     # as in the fuzz job of ci.yml
 ```
-
-The date is the family's fuzz nightly, pinned in `ci.yml`: a rolling `nightly`
-regressed with a codegen ICE unrelated to this code, so every repository moves
-the date together, on purpose.
 
 ## Targets
 
 | Target | What it exercises |
 | --- | --- |
-| `spec_parse` | The spec-parsing surface: arbitrary bytes are parsed as an `ImpactSpec` (JSON). |
-| `book_walk` | The fill engine: a JSON-encoded order (quantity, reference, cap) and a book (bid/ask ladders) drive `book_model::fill`. |
-| `run_batch` | A full batch run through the JSON command surface: a parsed spec (with the participation cap clamped into range) drives `run` over a fixed tiny candle + book universe. |
-| `latency_select` | The latency / timeframe arithmetic: an arbitrary timeframe string is parsed to milliseconds (malformed input is a clean `Err`, never a panic), and the snapshot-index selection is exercised over bounded parameters. |
+| `spec_parse` | Arbitrary bytes as an `ImpactSpec`. |
+| `book_walk` | One order against any two ladders, straight through `book_model::fill`. |
+| `run_batch` | Any strategy over a few fixed candles and books, with the cap clamped into its range. |
+| `latency_select` | Any text as a timeframe, and the choice of the snapshot for it. |
 
 ## Run
 
@@ -32,12 +31,8 @@ cargo +nightly-2026-07-01 fuzz run --target x86_64-unknown-linux-gnu run_batch
 cargo +nightly-2026-07-01 fuzz run --target x86_64-unknown-linux-gnu latency_select
 ```
 
-Each run continues until a crash is found or it is interrupted. A short
-time-boxed smoke run is what CI does:
+Without a limit they go on until they find something. The limit CI sets:
 
 ```bash
-cargo +nightly-2026-07-01 fuzz run --target x86_64-unknown-linux-gnu spec_parse -- -max_total_time=30
+cargo +nightly-2026-07-01 fuzz run --target x86_64-unknown-linux-gnu book_walk -- -max_total_time=30
 ```
-
-The expectation for every target is that it never panics: malformed or
-adversarial input must surface as an `Err` or an in-band error, never a crash.

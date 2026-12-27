@@ -11,67 +11,72 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for C#. `dotnet add package Wickra.Impact` — prebuilt native library, no system dependencies.**
+**A backtest that pays for its size — for C#. `dotnet add package Wickra.Impact` — prebuilt native library, no system dependencies.**
 
-.NET bindings for [`wickra-impact`](https://github.com/wickra-lib/wickra-impact)
-over the C ABI hub, via source-generated P/Invoke. Build an `Impact` from a spec
-JSON, run a backtest and read back the report with its impact statistics — the
-same protocol the CLI and every other binding speak, returning the same bytes.
+What did the strategy lose on the way in, and what on the way out? The report has the
+average price of each trade as the recorded book would have given it, so the difference to
+a plain backtest is one subtraction.
 
 ## Install
 
 ```bash
-dotnet add package Wickra.Impact
+dotnet add package Wickra.Impact     # .NET 8 or later
 ```
 
-The native library ships prebuilt per platform under `runtimes/<rid>/native/`,
-selected automatically. There is nothing to compile. Targets .NET 8 and later.
-
-Requires .NET 8+. The native library (`wickra_impact`) must be resolvable on the
-loader path — `PATH` on Windows, `LD_LIBRARY_PATH` on Linux, `DYLD_LIBRARY_PATH`
-on macOS — or beside the assembly, where the bundled resolver finds it.
+The fill engine is a native library inside the package, picked for your platform at run
+time. If you work in this repository, `cargo build -p wickra-impact-c --release` makes it.
 
 ## Quick start
 
 ```csharp
+using System.Text.Json;
 using Wickra.Impact;
 
 const string spec = """
-{"strategy": { … },
- "book_model":{"kind":"orderbook_walk"},
- "participation_cap":1.0,"latency_ms":0}
+{"strategy":{"spec_version":1,"symbol":"IMPACT","timeframe":"1h","indicators":{},
+   "entry":{"ge":[{"price":"close"},0]},"exit":{"in_position":true},
+   "sizing":{"type":"fixed_qty","qty":10.0},
+   "execution":{"order_type":"market","fill_timing":"next_open"}},
+ "book_model":{"kind":"orderbook_walk"}}
+""";
+
+// Buys at the second bar and sells at the third, each time ten units.
+const string run = """
+{"cmd":"run","data":{
+  "candles":[
+    {"time":0,   "open":100,"high":100,"low":100,"close":100,"volume":1000},
+    {"time":3600,"open":100,"high":103,"low":100,"close":102,"volume":1000},
+    {"time":7200,"open":102,"high":103,"low":101,"close":102,"volume":1000}],
+  "books":[
+    {"bids":[{"price":99.9,"size":100}],"asks":[{"price":100.1,"size":100}]},
+    {"bids":[{"price":99.9,"size":100}],
+     "asks":[{"price":100.1,"size":3},{"price":100.3,"size":3},{"price":100.8,"size":4}]},
+    {"bids":[{"price":101.9,"size":4},{"price":101.5,"size":6}],
+     "asks":[{"price":102.1,"size":100}]}]}}
 """;
 
 using var impact = new Impact(spec);
-string report = impact.Command("""{"cmd":"run","data":{"candles":[ … ],"books":[ … ]}}""");
+using var answer = JsonDocument.Parse(impact.Command(run));
+JsonElement trade = answer.RootElement.GetProperty("report").GetProperty("trades")[0];
+Console.WriteLine($"in at {trade.GetProperty("entry_price")}, out at {trade.GetProperty("exit_price")}");
+// in at 100.44, out at 101.66; at the opens of 100 and 102 the trade would earn 20, here it is 12.20
 ```
 
-`orderbook_walk` walks the order across the real historical book and reports the
-volume-weighted price it paid — and it **needs** that book. A run whose data
-carries none is refused rather than answered with zero slippage from the model
-whose entire purpose is to find some. The analytic models (`linear_impact`,
-`square_root`) price from a curve and need no book.
+A string that is no `ImpactSpec` makes the constructor throw an `ArgumentException`. All
+else is told in the answer, as `"ok": false` with an `error`; the commands are in
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of `[LibraryImport]` P/Invoke over the C ABI, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+The walk costs next to nothing: 1.63 million bars a second over 10 000 bars, the same as
+with a fill price from a formula
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
-- **Runnable example:** [`examples/csharp/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/csharp)
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **C# API page:** <https://impact.wickra.org/api/csharp>
+- **Example:** [`Program.cs`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/csharp/Run/Program.cs)
+- **What is the backtester's and what is not:** [INHERITANCE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/INHERITANCE.md)
 
 ## Security
 
