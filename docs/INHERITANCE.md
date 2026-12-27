@@ -23,8 +23,9 @@ the key to trusting its numbers.
 - **The fill stage.** Where the engine applies a fixed slippage model to a single
   reference price, IMPACT walks the order across the real L2 book (or an analytic
   impact curve). This is the whole product.
-- **Required inputs.** A `RunData` for the `orderbook_walk` model must carry
-  per-bar `books`; a plain backtest needs only candles.
+- **Required inputs.** A `RunData` must carry per-bar `books`; a plain backtest needs
+  only candles. `orderbook_walk` refuses a run without them, the analytic models fill
+  nothing.
 - **New outputs.** `ImpactStats` adds `avg_slippage_bps`, `liquidity_consumed` and
   `orders_partially_filled` — statistics that only exist because fills now have
   structure.
@@ -35,8 +36,9 @@ The rebuilt bar loop reproduces the engine faithfully, with three deliberate
 modelling choices where a walk differs from a fixed slippage: an entry is sized at
 the reference price (the walk price depends on the sized quantity, so sizing cannot
 use the post-fill price); a book too thin for the whole order leaves the remainder
-unfilled (a partial entry); and an exit always closes the full position at the
-walked price. **All three collapse to the engine's behaviour when the book is deep
+unfilled (a partial entry); and an exit on a signal always closes the full position, at the
+walked price of what the book could take. Stops, targets, liquidations and the close after
+the last bar keep the engine's price. **All three collapse to the engine's behaviour when the book is deep
 and the impact is zero** — the invariant the fidelity test pins.
 
 ## Why this matters

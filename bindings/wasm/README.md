@@ -11,86 +11,67 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for WASM. `npm install wickra-impact-wasm` — pure WebAssembly, runs anywhere a modern JS engine does.**
+**A backtest that pays for its size — for WASM. `npm install wickra-impact-wasm` — pure WebAssembly, runs anywhere a modern JS engine does.**
 
-WebAssembly bindings for the Wickra Impact market-impact backtester, compiled
-from Rust with [wasm-bindgen](https://wasm-bindgen.github.io/wasm-bindgen/). An
-`Impact` is built from a spec JSON and driven by command JSONs over a JSON
-boundary, so a browser front-end runs against the exact same core as every other
-Wickra Impact binding.
+An order-size slider that tells the truth: drag it, and the page reruns the backtest
+against the book it already shows and prints what that size would have paid.
 
 ## Install
 
 ```bash
-npm install wickra-impact-wasm
+npm install wickra-impact-wasm     # wasm-pack's bundler build, for Vite or webpack
 ```
 
 ### Building from this repository (contributors)
 
 ```bash
-wasm-pack build --target web      # for a browser bundler
-wasm-pack build --target nodejs   # for node:test / Node.js
+wasm-pack build --target web      # a page without a bundler; it awaits init() first
 ```
-
-The output lands in `pkg/`.
 
 ## Quick start
 
 ```js
-import init, { Impact } from "wickra-impact-wasm";
+import { Impact } from "wickra-impact-wasm";
 
-await init();
+const impact = new Impact("{}");          // one handle, a new spec for each size
+const ask = (command) => JSON.parse(impact.command(JSON.stringify(command)));
 
-const spec = JSON.stringify({
-  strategy: { spec_version: 1, symbol: "IMPACT", timeframe: "1h",
-    indicators: {},
-    entry: { ge: [{ price: "close" }, 0] },
-    exit: { in_position: true },
-    sizing: { type: "fixed_qty", qty: 10.0 },
-    execution: { order_type: "market", fill_timing: "next_open" } },
-  book_model: { kind: "orderbook_walk" },
-  participation_cap: 1.0, latency_ms: 0,
-});
-
-const impact = new Impact(spec);
-const report = JSON.parse(impact.command(JSON.stringify({ cmd: "run", data })));
-console.log(report.impact_stats.avg_slippage_bps); // the impact a naive backtest hides
+// candles: [{ time, open, high, low, close, volume }, ...]
+// books:   [{ bids: [{ price, size }, ...], asks: [{ price, size }, ...] }, ...], one per candle
+export function slippage(qty, candles, books) {
+  ask({
+    cmd: "set_spec",
+    spec: {
+      strategy: { spec_version: 1, symbol: "CHART", timeframe: "1h",
+        indicators: {},
+        entry: { ge: [{ price: "close" }, 0] },
+        exit: { in_position: true },
+        sizing: { type: "fixed_qty", qty },
+        execution: { order_type: "market", fill_timing: "next_open" } },
+      book_model: { kind: "orderbook_walk" },
+    },
+  });
+  const answer = ask({ cmd: "run", data: { candles, books } });
+  return answer.ok === false ? answer.error : answer.impact_stats.avg_slippage_bps;
+}
 ```
 
-`command` mirrors `Impact::command_json`: the commands are `set_spec`, `run` and
-`version`. An invalid spec throws; a command failure throws too.
-
-### Determinism
-
-The fill engine runs single-threaded here — no rayon thread pool in a browser
-sandbox — which is byte-identical to the native, parallel-capable run. A given
-request produces the byte-identical report here and in every other binding: the
-exact cross-language golden invariant.
+Nothing here throws on a missing book or a wrong value, so the function returns the
+`error` text for the page to show; `new Impact` alone throws, on JSON that is no spec.
+Call `impact.free()` when the widget goes. The commands:
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of wasm-bindgen, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+Natively 1 000 bars take about half a millisecond. How much slower a browser is has not been
+measured; the walk itself is not what costs the time
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
 - **WebAssembly API page:** <https://impact.wickra.org/api/wasm>
-- **Runnable example:** [`examples/wasm/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/wasm)
-
-- The main project: <https://github.com/wickra-lib/wickra-impact>
-- Documentation: <https://wickra.org>
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **A page that compares the three fill models:** [`examples/wasm/slippage.html`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/wasm/slippage.html)
+- **Why size matters at all:** [BOOK_WALK.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/BOOK_WALK.md)
 
 ## Security
 

@@ -11,39 +11,27 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for C / C++. `cargo build -p wickra-impact-c --release` — a prebuilt shared/static library plus a generated `wickra_impact.h`, no system dependencies.**
+**A backtest that pays for its size — for C / C++. `cargo build -p wickra-impact-c --release` — a prebuilt shared/static library plus a generated `wickra_impact.h`, no system dependencies.**
 
-The C ABI hub for Wickra Impact. It builds as a `cdylib` and a `staticlib` and
-exposes a tiny JSON-over-C surface that every C-capable language (C, C++, C#, Go,
-Java, R) links against. The whole evolutionary search lives in the Rust core;
-this layer only marshals JSON strings across the boundary, so a fixed seed yields
-the byte-identical search in every language.
+You record the book anyway. Hand the snapshots over with the candles, and the backtest
+fills each order from them, level by level, where others assume one price for any quantity.
 
 ## Install
 
-Grab the prebuilt header + library for your platform from the
-[GitHub releases](https://github.com/wickra-lib/wickra-impact/releases) — each archive
-has `wickra_impact.h`, the C++ wrapper where the binding ships one, and the shared/static
-library — or build from source:
-
 ```bash
-cargo build -p wickra-impact-c --release
-# -> target/release/libwickra_impact.{so,dylib} or wickra_impact.dll (+ import lib) + a staticlib
+# wickra-impact-c-<target>.tar.gz with header, shared and static library:
+#   https://github.com/wickra-lib/wickra-impact/releases
 ```
 
-Then compile against the header and link the library.
+A C++ program can use `wickra::Impact` instead of the handle; it is in
+[`wickra_impact.hpp`](https://github.com/wickra-lib/wickra-impact/blob/main/bindings/c/include/wickra_impact.hpp),
+which you take from the repository.
 
 ### Building from this repository (contributors)
 
 ```bash
-cargo build -p wickra-impact-c --release
-```
-
-This produces `wickra_impact.{dll,so,dylib}` (and a static library) under
-`target/release/`. The header is committed at
-[`include/wickra_impact.h`](https://github.com/wickra-lib/wickra-impact/blob/main/bindings/c/include/wickra_impact.h) and regenerated with:
-
-```bash
+cargo build -p wickra-impact-c --release      # into target/release/
+# after a change to the ABI; CI compares the header with the committed one
 cbindgen --config cbindgen.toml --crate wickra-impact-c --output include/wickra_impact.h
 ```
 
@@ -116,47 +104,27 @@ int32_t       wickra_impact_command(WickraImpact *handle, const char *cmd_json,
 const char   *wickra_impact_version(void);                /* static NUL string */
 ```
 
-- `wickra_impact_new` takes a spec JSON (`"{}"` defers configuration to a later
-  `set_spec` command); it returns `NULL` on a null / non-UTF-8 / invalid spec.
-- `wickra_impact_command` applies a command envelope (`{"cmd":"...", ...}` —
-  `set_spec`, `evolve`, `best`, `version`) and uses the classic two-call
-  length-out protocol: call with `out = NULL`, `cap = 0` to learn the response
-  length, then allocate `len + 1` and call again. A negative return is an
-  unusable argument (`-1` null, `-2` non-UTF-8) or a caught panic (`-3`); a
-  non-negative return is the response length. Domain errors come back **in-band**
-  as `{"ok":false,"error":...}` JSON.
-- `wickra_impact_version` returns a static version string (do not free).
+With `out = NULL` the command runs and you learn how long the report is; the same command
+with a buffer of that length plus one hands it over, without a second run. What comes back
+negative is no length: `-1` for a null pointer, `-2` for bytes that are not UTF-8, `-3` for
+a panic inside the library, which does not cross into your program.
 
-### Determinism
-
-The search's PRNG lives only in the Rust core; this binding forwards the command
-string verbatim, so an `evolve` with a fixed seed produces the byte-identical
-report here and in every other Wickra Impact binding.
+Check the text for `"ok":false` before you read the slippage. A run without books, or with
+one book too few, is a complete answer of that kind and not a negative number. The three
+commands are in
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of the C ABI itself, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
+About 1.85 million bars a second for a run of 1 000 bars with an order on each and five
+levels to walk, measured on the core:
 [BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
 - **C and C++ API page:** <https://impact.wickra.org/api/c>
-- **Runnable example:** [`examples/c/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/c)
-
-- The main project: <https://github.com/wickra-lib/wickra-impact>
-- Documentation: <https://wickra.org>
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **Examples:** [`run.c` and `run.cpp`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/c)
+- **The walk of this example, step by step:** [BOOK_WALK.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/BOOK_WALK.md)
 
 ## Security
 

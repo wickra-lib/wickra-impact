@@ -11,20 +11,17 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for Python. `pip install wickra-impact` — prebuilt wheels for Linux, macOS and Windows, nothing to compile.**
+**A backtest that pays for its size — for Python. `pip install wickra-impact` — prebuilt wheels for Linux, macOS and Windows, nothing to compile.**
 
-Python bindings for the Wickra Impact market-impact backtester, built with PyO3
-and maturin. An `Impact` handle is driven over a JSON boundary, so the same
-request yields the byte-identical report as every other Wickra Impact binding.
+Draw the capacity curve of a strategy: the same rules with one unit, with six, with ten,
+and the slippage each size would have paid in the recorded book. Where the profit crosses
+zero is as large as it gets.
 
 ## Install
 
 ```bash
-pip install wickra-impact
+pip install wickra-impact     # CPython 3.9 or newer, no dependencies
 ```
-
-Pre-built wheels ship for Linux, macOS and Windows — there is nothing to
-compile and no C library to track down.
 
 ### Building from this repository (contributors)
 
@@ -49,48 +46,45 @@ spec = {
     "participation_cap": 1.0, "latency_ms": 0,
 }
 
-impact = Impact(json.dumps(spec))
-report = json.loads(impact.command(json.dumps({"cmd": "run", "data": data})))
-print(report["impact_stats"]["avg_slippage_bps"])  # the impact a naive backtest hides
+def side(*levels):
+    return [{"price": price, "size": size} for price, size in levels]
+
+data = {
+    "candles": [
+        {"time": 0, "open": 100, "high": 100, "low": 100, "close": 100, "volume": 1000},
+        {"time": 3600, "open": 100, "high": 103, "low": 100, "close": 102, "volume": 1000},
+    ],
+    "books": [
+        {"bids": side((99.9, 100)), "asks": side((100.1, 100))},
+        {"bids": side((99.9, 100)), "asks": side((100.1, 3), (100.3, 3), (100.8, 4))},
+    ],
+}
+
+for qty in (1, 6, 10):
+    spec["strategy"]["sizing"]["qty"] = qty
+    report = json.loads(Impact(json.dumps(spec)).command(json.dumps({"cmd": "run", "data": data})))
+    print(qty, report["impact_stats"]["avg_slippage_bps"])
+# 1 10.0      half the spread
+# 6 20.0      two levels
+# 10 44.0     all three
 ```
 
-### API
-
-- **`Impact(spec_json)`** — construct a backtest handle from an `ImpactSpec` JSON
-  (`"{}"` defers configuration to a later `set_spec`). Raises `ValueError` on an
-  invalid spec.
-- **`Impact.command(cmd_json)`** — apply a command JSON and return the response
-  JSON. Commands: `set_spec`, `run`, `version`. Raises `RuntimeError` on a
-  command failure.
-- **`Impact.version()`** / **`wickra_impact.__version__`** — the library version.
-
-### Determinism
-
-The fill engine lives only in the Rust core; this binding forwards the command
-string verbatim, so the report is byte-identical to the CLI and to every other
-language binding.
+`Impact` raises `ValueError` if the JSON is no `ImpactSpec`. `command` raises nothing when a
+run fails: the dict then has `"ok": False` and an `error` in place of `impact_stats`. What
+can go into `data`, and the other two commands:
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of PyO3, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+A hundred sizes over 10 000 bars are a million bars, six tenths of a second for the engine
+at 1.63 million a second
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
 - **Python API page:** <https://impact.wickra.org/api/python>
-- **Runnable example:** [`examples/python/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/python)
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **Example:** [`examples/python/run.py`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/python/run.py)
+- **Capping, latency, curves:** [Cookbook.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/Cookbook.md)
 
 ## Security
 

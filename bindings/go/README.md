@@ -11,47 +11,29 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for Go. `go get github.com/wickra-lib/wickra-impact-go` — over the C ABI via cgo, prebuilt library bundled in the module.**
+**A backtest that pays for its size — for Go. `go get github.com/wickra-lib/wickra-impact-go` — over the C ABI via cgo, prebuilt library bundled in the module.**
 
-Go bindings for the Wickra Impact market-impact backtester over its C ABI hub via
-cgo. An `Impact` is built from a spec JSON and driven over a JSON boundary, so the
-result is byte-identical to every other Wickra Impact binding.
+The collector that stores depth snapshots can also price with them. One snapshot a bar is
+enough to learn whether a strategy still works with ten times the quantity.
 
 ## Install
-
-Use the published **`wickra-impact-go`** module, which bundles the prebuilt C ABI
-library for every platform, so `go get` + `go build` works with no extra steps
-(a C compiler is still required, as the binding uses cgo):
 
 ```bash
 go get github.com/wickra-lib/wickra-impact-go
 ```
 
-`wickra-impact-go` is generated from this directory by the release pipeline: it mirrors
-the Go sources, the vendored C ABI header (`include/wickra_impact.h`) and the prebuilt
-libraries under `lib/<goos>_<goarch>/`. On Linux/macOS the library path is baked
-in via rpath; on Windows the DLL must be discoverable at run time (next to the
-executable or on `PATH`).
-
-The prebuilt C ABI library is staged per platform under `lib/<goos>_<goarch>/`
-and the header is vendored under `include/`. For a local build, copy the library
-built by `cargo build -p wickra-impact-c --release` into the matching
-`lib/<goos>_<goarch>/` directory (on Windows, ensure that directory is on `PATH`
-when running tests).
+Building takes a C compiler, for cgo. The fill engine is part of the module; for Windows
+put `wickra_impact.dll` out of its `lib/windows_amd64` beside the finished program or on
+`PATH`.
 
 ### Building from this repository (contributors)
 
-This `bindings/go` directory is the development source. To build it directly,
-compile the C ABI and stage the library into the per-platform directory cgo
-links against:
-
 ```bash
 cargo build -p wickra-impact-c --release
-mkdir -p bindings/go/lib/linux_amd64
+mkdir -p bindings/go/lib/linux_amd64      # the directory of your GOOS_GOARCH
 cp target/release/libwickra_impact.so bindings/go/lib/linux_amd64/
+cd bindings/go && go test ./...           # with the library on the loader path
 ```
-
-Then, with the library on the loader path, run `go test ./...` from this directory.
 
 ## Quick start
 
@@ -59,72 +41,67 @@ Then, with the library on the loader path, run `go test ./...` from this directo
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 
-	wickra "github.com/wickra-lib/wickra-impact/bindings/go"
+	wickra "github.com/wickra-lib/wickra-impact-go"
 )
 
+const spec = `{"strategy":{"spec_version":1,"symbol":"IMPACT","timeframe":"1h","indicators":{},
+	"entry":{"ge":[{"price":"close"},0]},"exit":{"in_position":true},
+	"sizing":{"type":"fixed_qty","qty":%g},
+	"execution":{"order_type":"market","fill_timing":"next_open"}},
+	"book_model":{"kind":"orderbook_walk"}}`
+
+const run = `{"cmd":"run","data":{
+	"candles":[{"time":0,"open":100,"high":100,"low":100,"close":100,"volume":1000},
+		{"time":3600,"open":100,"high":103,"low":100,"close":102,"volume":1000}],
+	"books":[{"bids":[{"price":99.9,"size":100}],"asks":[{"price":100.1,"size":100}]},
+		{"bids":[{"price":99.9,"size":100}],"asks":[{"price":100.1,"size":3},
+			{"price":100.3,"size":3},{"price":100.8,"size":4}]}]}}`
+
+type answer struct {
+	Error string `json:"error"`
+	Stats struct {
+		Bps float64 `json:"avg_slippage_bps"`
+	} `json:"impact_stats"`
+}
+
 func main() {
-	spec := `{"strategy":{"spec_version":1,"symbol":"IMPACT","timeframe":"1h",` +
-		`"indicators":{},"entry":{"ge":[{"price":"close"},0]},"exit":{"in_position":true},` +
-		`"sizing":{"type":"fixed_qty","qty":10.0},` +
-		`"execution":{"order_type":"market","fill_timing":"next_open"}},` +
-		`"book_model":{"kind":"orderbook_walk"},"participation_cap":1.0,"latency_ms":0}`
-
-	impact, err := wickra.New(spec)
-	if err != nil {
-		panic(err)
+	for _, qty := range []float64{1, 6, 10} {
+		impact, err := wickra.New(fmt.Sprintf(spec, qty))
+		if err != nil {
+			panic(err)
+		}
+		raw, err := impact.Command(run)
+		impact.Close()
+		if err != nil {
+			panic(err)
+		}
+		var a answer
+		if err := json.Unmarshal([]byte(raw), &a); err != nil || a.Error != "" {
+			panic(fmt.Sprint(err, a.Error))
+		}
+		fmt.Printf("%g units: %g bps\n", qty, a.Stats.Bps) // 10, then 20, then 44
 	}
-	defer impact.Close()
-
-	resp, err := impact.Command(`{"cmd":"run","data":` + data + `}`)
-	if err != nil {
-		panic(err)
-	}
-	fmt.Println(resp) // the report carries the market impact a naive backtest hides
 }
 ```
 
-### Surface
-
-- **`New(specJSON)`** — build a backtest handle (`"{}"` defers to a later
-  `set_spec`). Returns an error on an invalid spec.
-- **`(*Impact).Command(cmdJSON)`** — apply a command envelope
-  (`{"cmd":"...", ...}`) and return the response JSON. Commands: `set_spec`,
-  `run`, `version`.
-- **`(*Impact).Close()`** — free the handle (a finalizer also frees it).
-- **`Version()`** — the library version.
-
-### Determinism
-
-The fill engine lives only in the Rust core; this binding forwards the command
-string verbatim, so a given request produces the byte-identical report here and
-in every other binding — the exact cross-language golden invariant.
+Look at `Error` as the program does: a run that cannot be done is not an `err` of
+`Command`, it is an answer with `"ok":false`. Everything a command and its answer hold:
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of cgo over the C ABI, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+A year of minute bars, 525 600 of them, takes about a third of a second at 1.63 million
+bars a second, with an order on every bar
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
 - **Go API page:** <https://impact.wickra.org/api/go>
-- **Runnable example:** [`examples/go/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/go)
-
-- The main project: <https://github.com/wickra-lib/wickra-impact>
-- Documentation: <https://wickra.org>
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **Example:** [`examples/go/run.go`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/go/run.go)
+- **Walk or formula:** [IMPACT_MODELS.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/IMPACT_MODELS.md)
 
 ## Security
 

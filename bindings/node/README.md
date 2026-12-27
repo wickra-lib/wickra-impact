@@ -11,21 +11,16 @@
 
 ---
 
-**Part of the [Wickra ecosystem](#ecosystem): — for Node.js. `npm install wickra-impact` — prebuilt native binary, no system dependencies.**
+**A backtest that pays for its size — for Node.js. `npm install wickra-impact` — prebuilt native binary, no system dependencies.**
 
-Node.js bindings for the Wickra Impact market-impact backtester, powered by Rust
-via [napi-rs](https://napi.rs/): back-test a strategy against the real historical
-L2 order book, measuring the slippage every other backtest ignores.
+Depth snapshots from a WebSocket are arrays of price and size already. Keep one per candle
+as an object, and the same data tells you what an order of your size would have paid.
 
 ## Install
 
 ```bash
-npm install wickra-impact
+npm install wickra-impact     # Node.js 22 or newer; x64 and arm64 on Linux, macOS and Windows
 ```
-
-The native addon ships as a prebuilt binary per platform (Linux, macOS,
-Windows — x64 and arm64), selected automatically through optional
-dependencies. There is nothing to compile.
 
 ## Quick start
 
@@ -43,47 +38,40 @@ const spec = {
   participation_cap: 1.0, latency_ms: 0,
 };
 
+const levels = (rows) => rows.map(([price, size]) => ({ price, size }));
+const data = {
+  candles: [
+    { time: 0, open: 100, high: 100, low: 100, close: 100, volume: 1000 },
+    { time: 3600, open: 100, high: 103, low: 100, close: 102, volume: 1000 },
+  ],
+  books: [
+    { bids: levels([[99.9, 100]]), asks: levels([[100.1, 100]]) },
+    { bids: levels([[99.9, 100]]), asks: levels([[100.1, 3], [100.3, 3], [100.8, 4]]) },
+  ],
+};
+
 const impact = new Impact(JSON.stringify(spec));
-const report = JSON.parse(impact.command(JSON.stringify({ cmd: "run", data })));
-console.log(report.impact_stats.avg_slippage_bps); // the impact a naive backtest hides
+const { ok, error, impact_stats } = JSON.parse(impact.command(JSON.stringify({ cmd: "run", data })));
+if (ok === false) throw new Error(error);
+console.log(impact_stats.avg_slippage_bps); // 44: ten units bought at 100.44 with a mid of 100
 ```
 
-### API
-
-- **`new Impact(specJson)`** — construct a backtest handle from an `ImpactSpec`
-  JSON (`"{}"` defers configuration to a later `set_spec`). Throws on an invalid
-  spec.
-- **`impact.command(cmdJson)`** — apply a command envelope and return the response
-  JSON. Commands: `set_spec`, `run`, `version`.
-- **`impact.version()`** — the library version.
-
-### Determinism
-
-`command` mirrors the core's `command_json`: the fill engine lives only in the
-Rust core and this binding forwards the command string verbatim, so the report is
-byte-identical to the CLI and to every other language binding.
+The check for `ok` is needed: `command` does not throw when a book is missing or a value is
+out of range, it answers. Only `new Impact` throws, on JSON that is no `ImpactSpec`. The
+commands and what `data` may hold:
+[ARCHITECTURE.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/ARCHITECTURE.md#the-command-surface).
 
 ## Benchmark
 
-Every binding forwards to the same data-driven Rust core, so what this one adds is
-the call overhead of napi-rs, not a different result. The core's throughput is
-measured by the repository's benchmark suite and the nightly `bench.yml` run; the
-numbers, the machine and how to reproduce them are in the repository
-[BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md).
+10 000 bars with an order on each keep the event loop for some 6 ms, at 1.63 million bars a
+second, not counting the `JSON.stringify` of as many books
+([BENCHMARKS.md](https://github.com/wickra-lib/wickra-impact/blob/main/BENCHMARKS.md)).
 
 ## Documentation
 
-The full guide, the spec reference and the API documentation live in the main
-repository and the documentation site:
-
-- **Repository:** <https://github.com/wickra-lib/wickra-impact>
-- **Docs** (guides, spec reference, cookbook): <https://impact.wickra.org>
 - **Node.js API page:** <https://impact.wickra.org/api/node>
-- **Runnable example:** [`examples/node/`](https://github.com/wickra-lib/wickra-impact/tree/main/examples/node)
-
-Wickra Impact ships native bindings for Python, Node.js, WASM and Rust, plus a C ABI hub that any
-C-capable language (C, C++, C#, Go, Java, R) links against — all forwarding to the
-same data-driven, `unsafe`-forbidden Rust core.
+- **Example:** [`examples/node/run.js`](https://github.com/wickra-lib/wickra-impact/blob/main/examples/node/run.js)
+- **Orders that arrive late:** [LATENCY.md](https://github.com/wickra-lib/wickra-impact/blob/main/docs/LATENCY.md)
 
 ## Security
 

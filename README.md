@@ -39,22 +39,10 @@ the fill stage** with an order-book-walk fill engine. It is usable in **Rust,
 Python, Node.js, WASM, C, C++, C#, Go, Java and R** over a JSON-over-C-ABI
 boundary (`command_json`), plus a reference CLI.
 
-> **▶ Live demos:** the backtester compiled to WebAssembly, an equity curve building bar by bar — **[backtest-live.wickra.org](https://backtest-live.wickra.org)**;
-> one StrategySpec side by side in Python, Rust, JS and Go — **[playground.wickra.org](https://playground.wickra.org)**;
-> all 515 indicators of the core over a real Binance feed — **[live.wickra.org](https://live.wickra.org)**. Zero backend, all of them.
-
-**Part of the [Wickra ecosystem](#ecosystem):** the same
-data-driven core and ten-language binding surface also power
-[wickra-backtest](https://github.com/wickra-lib/wickra-backtest),
-[wickra-proof](https://github.com/wickra-lib/wickra-proof),
-[wickra-verify](https://github.com/wickra-lib/wickra-verify) and 20 more — see
-[the full list](https://github.com/wickra-lib).
-
-**Site:** [impact.wickra.org](https://impact.wickra.org) — install per language, API pages, benchmarks · **Core docs:** [docs.wickra.org](https://docs.wickra.org) — the indicator catalogue the products share.
-
-> **Status:** early development (0.1.0). The fill engine, the
-> reference CLI, the ten-language binding surface, the golden corpus and the full
-> CI matrix are all in place; 0.1.0 is the first published release.
+To install it and price a first order in your language go to
+**[impact.wickra.org](https://impact.wickra.org)**. A strategy's signals may come from any
+indicator of the [catalogue](https://docs.wickra.org/Indicators-Overview), as in the
+backtester.
 
 ```rust
 use wickra_impact_core::{run, ImpactSpec, RunData};
@@ -74,15 +62,14 @@ println!("{} bps average slippage", report.impact_stats.avg_slippage_bps);
 
 `orderbook_walk` needs a book, and refuses a run whose data carries none rather
 than falling through to a no-op that would report zero slippage. The analytic
-models (`linear_impact`, `square_root`) need no book and say so.
+models (`linear_impact`, `square_root`) take the depth from the book, so give them one
+too: without it they fill no order.
 
 ## Status
 
-**0.2.3 — the current release.** The core, the CLI, all ten language bindings,
-the byte-exact golden corpus, property + fuzz tests, benchmarks and one runnable
-example per language are in place and green across the full CI matrix (10
-languages × 3 OS). [ROADMAP.md](ROADMAP.md) has what is done, what is open and
-what is not planned.
+**0.2.3 — the current release.** Three fill models, a participation cap and latency work
+in all ten languages. The command line tool alone comes with
+`cargo install wickra-impact`; what is open is in [ROADMAP.md](ROADMAP.md).
 
 ## Documentation
 
@@ -99,8 +86,8 @@ A run request carries the strategy spec, the candle series and — what Impact m
 mandatory — the recorded L2 order books. Where a plain backtest derives a fill
 price from a single number, Impact walks the order across the book's price levels,
 consuming size at each until the order is filled, and reports the size-weighted
-average price. The difference between that and the naive fill is the market impact
-your strategy actually paid.
+average price. Slippage is counted from the middle between the best bid and the best
+ask, so an order the first level can take still pays half the spread.
 
 ## Quickstart
 
@@ -120,8 +107,9 @@ partial fills                 0
 ```
 
 The order for 10 units fills `3 @ 100.1 + 3 @ 100.3 + 4 @ 100.8`, a VWAP of
-`100.44` — **44 bps** above the `100.1` inside price a naive backtest would have
-charged. Every language binding reproduces that report byte-for-byte.
+`100.44`, **44 bps** above the mid of 100. A backtest that fills at the open, also 100,
+books a profit of 20 on this trade; here it is 15.60, which the summary shows above the
+block. Every language binding reproduces that report byte-for-byte.
 
 ## ImpactSpec and the book models
 
@@ -138,7 +126,8 @@ An `ImpactSpec` embeds a `wickra-backtest` `StrategySpec` and adds the fill mode
 
 - **`orderbook_walk`** — the moat: consume the real L2 book level by level.
 - **`linear_impact` / `square_root`** — analytic curves (`ref·(1 ± coef·q/depth)`
-  and `ref·(1 ± coef·√(q/depth))`) for when a full book is not available.
+  and `ref·(1 ± coef·√(q/depth))`) for when you know the depth but not its shape: a
+  book of one level is enough for them.
 - **`participation_cap`** bounds the fraction of a bar's liquidity one order may
   take; the remainder is a partial fill. **`latency_ms`** shifts which book
   snapshot a signalled order fills against.
@@ -148,9 +137,25 @@ See [IMPACT_MODELS](docs/IMPACT_MODELS.md) for the formulas and
 
 ## Use in any language
 
-The same handle + `command_json` + `version` surface ships for Rust, Python,
-Node.js, WASM, and — over a C ABI hub — C, C++, C#, Go, Java and R. Each binding
-forwards the command string verbatim, so the report they return is identical.
+The worked example again, from Python and with the files of this repository:
+
+```python
+import json
+from pathlib import Path
+from wickra_impact import Impact
+
+impact = Impact(Path("golden/specs/thin_book.json").read_text())
+data = json.loads(Path("golden/data/thin_book.json").read_text())
+report = json.loads(impact.command(json.dumps({"cmd": "run", "data": data})))
+print(report["impact_stats"]["avg_slippage_bps"])    # 44.0
+```
+
+Installing it and pricing an order of your own: [Python](bindings/python/README.md),
+[Node.js](bindings/node/README.md), [WebAssembly](bindings/wasm/README.md),
+[C and C++](bindings/c/README.md), [C#](bindings/csharp/README.md),
+[Go](bindings/go/README.md), [Java](bindings/java/README.md), [R](bindings/r/README.md);
+the crate is `wickra-impact-core`. All programs in [`examples/`](examples/) send this one
+order.
 
 ## Project layout
 
@@ -176,8 +181,8 @@ cargo build --workspace --all-features                 # Rust core + CLI + C ABI
 R CMD INSTALL bindings/r                               # R
 ```
 
-The C-ABI consumers (C/C++, C#, Go, Java, R) need the C ABI library first —
-`cargo build --release -p wickra-impact-c` — on the loader path.
+Before C#, Go, Java and R comes `cargo build --release -p wickra-impact-c`: they load the C
+library, and it has to be where the loader looks.
 
 ## Testing
 
@@ -187,67 +192,39 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all --check
 ```
 
-Every binding replays the same golden runs from [`golden/`](golden/) and must
-produce the identical bytes; that corpus is the cross-language contract, not a
-per-language approximation. `python scripts/check_binding_surface.py` asserts the
-ten surfaces stayed in step.
+Six runs in [`golden/`](golden/), a thin book, a deep one, a capped order, both curves and
+a late order, are priced by every binding, and the reports have to equal the stored ones to
+the byte. `python scripts/check_binding_surface.py` asserts the ten surfaces stayed in step.
 
 ## Requirements
 
-- **Rust 1.87+** — the workspace MSRV; the Node binding needs **Rust 1.88**.
-- **Python 3.9+** — the Python binding.
-- **Node 22+** — the Node binding.
-- **Go 1.23+** — the Go binding.
-- **Java 22+** — the Java binding.
-- **R 4.1+** — the R package.
-- **.NET 8+** — the C# binding.
-- A **C11 / C++17** compiler with CMake for the C and C++ examples.
+Rust 1.87 for the workspace, 1.88 with the Node.js binding. The published packages run from
+Python 3.9, Node.js 22, Go 1.23, Java 22, .NET 8 and R 4.1 on; the C and C++ examples are
+built by CMake with a C11 / C++17 compiler.
 
-Impact depends on `wickra-core` for the indicator types, `wickra-backtest` for
-the engine it inherits, and `wickra-exchange` for historical L2 books behind the
-`live` feature. All three come from crates.io.
+Impact depends on `wickra-core` for the indicator types and on `wickra-backtest` for
+the engine it inherits, both from crates.io.
 
 ## Benchmarks
 
-The order-book walk resolves roughly **1.8 million bars per second** (one signal
-plus one book-walk fill per bar); measuring market impact is effectively free over
-a naive backtest. See [BENCHMARKS.md](BENCHMARKS.md) and reproduce with
-`cargo bench -p impact-bench`.
+With one order a bar against a book of five levels, a run gets through about 1.85 million
+bars a second when it has 1 000 of them, and 1.63 million when it has 10 000. The three fill
+models take the same time within noise: signals and accounting cost it, not the walk. See
+[BENCHMARKS.md](BENCHMARKS.md) and reproduce with `cargo bench -p impact-bench`.
 
 ## Ecosystem
 
-Part of the [Wickra](https://github.com/wickra-lib/wickra) family — each one a
-data-driven core with a CLI and the same ten-language binding surface:
+The strategy format, the signals and the accounting are those of
+[**wickra-backtest**](https://github.com/wickra-lib/wickra-backtest): run the same spec
+there and here, and the difference between the two results is what the book costs you.
+Around the books themselves:
 
-- [**wickra**](https://github.com/wickra-lib/wickra) — main library (Rust core + Python / Node.js / WASM bindings + a C ABI for C / C++ / C# / Go / Java / R)
-- [**wickra-playground**](https://github.com/wickra-lib/wickra-playground) — a polyglot strategy playground: one StrategySpec live side by side in Python, Rust, JS and Go, entirely in the browser
-- [**wickra-exchange**](https://github.com/wickra-lib/wickra-exchange) — unified market-data + execution across ten crypto exchanges
-- [**wickra-backtest**](https://github.com/wickra-lib/wickra-backtest) — event-driven backtester over the Wickra core
-- [**wickra-terminal**](https://github.com/wickra-lib/wickra-terminal) — the trading terminal: a TUI and a browser renderer over the stack
-- [**wickra-xray**](https://github.com/wickra-lib/wickra-xray) — market-microstructure explorer: footprint, order-book heatmap, liquidation map, funding/OI divergence
-- [**wickra-radar**](https://github.com/wickra-lib/wickra-radar) — perp-universe alert radar: OI delta, funding flip, book imbalance, liquidation clusters, OI/price divergence
-- [**wickra-copilot**](https://github.com/wickra-lib/wickra-copilot) — local market copilot grounded in real order-book, liquidation and funding microstructure
-- [**wickra-shazam**](https://github.com/wickra-lib/wickra-shazam) — match an asset's current microstructure fingerprint against its entire history
-- [**wickra-benchmark**](https://github.com/wickra-lib/wickra-benchmark) — reproducible, golden-verified benchmark suite — recompute any (strategy, dataset, report) in ten languages and confirm it byte-for-byte
-- [**wickra-strategy-ci**](https://github.com/wickra-lib/wickra-strategy-ci) — Jest for trading strategies: golden-pin the report, catch regressions in CI, property-test against fuzzed data
-- [**wickra-verify**](https://github.com/wickra-lib/wickra-verify) — confirm or refute a claimed backtest report against its strategy and data, in ten languages
-- [**wickra-proof**](https://github.com/wickra-lib/wickra-proof) — Proof-of-Backtest: deterministic (spec, data) → report + blake3 hash, recomputable byte-for-byte in ten languages
-- [**wickra-zk**](https://github.com/wickra-lib/wickra-zk) — prove a backtest zero-knowledge — on-chain-verifiable performance without revealing the data or the strategy
-- [**wickra-darwin**](https://github.com/wickra-lib/wickra-darwin) — evolutionary strategy search at hundreds of thousands of backtests per second, mutating and crossing JSON specs across the whole indicator registry
-- [**wickra-gym**](https://github.com/wickra-lib/wickra-gym) — a Gymnasium-compatible, microstructure-aware backtest environment with O(1) steps for deterministic RL rollouts
-- [**wickra-feature-store**](https://github.com/wickra-lib/wickra-feature-store) — OHLCV and microstructure streams into ML-ready feature matrices over 495 O(1) streaming indicators
-- [**wickra-genome**](https://github.com/wickra-lib/wickra-genome) — a vector database of the whole market: every asset a live vector over the indicator registry, for similarity search, clustering and anomaly detection
-- [**wickra-timemachine**](https://github.com/wickra-lib/wickra-timemachine) — scrub the whole market like a video — every symbol, full order book, rewound to any moment via deterministic re-fold
-- [**wickra-synth**](https://github.com/wickra-lib/wickra-synth) — deterministic synthetic market microstructure: OHLCV, order book, trades and funding from a single seed
-- [**wickra-compile**](https://github.com/wickra-lib/wickra-compile) — compile a strategy spec into a standalone deployable: a WASM module, a self-contained binary, or a `no_std` artifact
-- [**wickra-embed**](https://github.com/wickra-lib/wickra-embed) — allocation-free, `no_std` streaming indicators for bare-metal and HFT, byte-for-byte identical to the core
-- [**wickra-pico**](https://github.com/wickra-lib/wickra-pico) — the O(1) indicator core running bare-metal on a $5 Raspberry Pi Pico — the LED blinks on the EMA cross
+- [**wickra-synth**](https://github.com/wickra-lib/wickra-synth) — makes order books from a
+  seed, to try a strategy before you have recorded any.
+- [**wickra-xray**](https://github.com/wickra-lib/wickra-xray) — shows recorded depth as a
+  heatmap, to see where a large order would have had to go.
 
-The screener's own guides live in [`docs/`](docs/) beside the code; its site,
-with the in-browser demo and the benchmark figures, is at
-[screener.wickra.org](https://screener.wickra.org). The indicator library's
-reference is at [docs.wickra.org](https://docs.wickra.org) and the org landing
-page at [wickra.org](https://wickra.org).
+The other repositories are at [github.com/wickra-lib](https://github.com/wickra-lib).
 
 ## Contributing
 

@@ -20,7 +20,9 @@ additional bars:
 index = signal_bar + (next_open ? 1 : 0) + ceil(latency_ms / bar_ms)
 ```
 
-If that index runs past the last bar, the order is **cancelled** (it never fills).
+If that index runs past the last bar, an entry is **cancelled** (it never fills); an exit
+is then booked at the price of its bar, without a walk. The price reported in the trade
+comes from the later book, its time and the position from the bar the engine fills on.
 The mapping is `latency::snapshot_index`; the timeframe parsing
 (`"1h"` → `3_600_000`) is `latency::bar_ms`, both pure integer functions, so the
 choice of snapshot is identical on every run and in every binding.

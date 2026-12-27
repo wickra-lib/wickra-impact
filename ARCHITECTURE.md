@@ -17,8 +17,8 @@ bindings/*           the language surfaces (c, python, node, wasm; C ABI hub
 
 ## Inheritance, not reimplementation
 
-From `wickra-backtest` Impact reuses **verbatim** (as a git dependency, version
-pinned): `StrategySpec`, `RunRequest`, `BacktestReport`, `Metrics`, `Trade`,
+From `wickra-backtest` Impact reuses **verbatim** (the crate from crates.io, pinned to
+one version): `StrategySpec`, `RunRequest`, `BacktestReport`, `Metrics`, `Trade`,
 `Portfolio`, and the `OrderBook` / `Level` types. The streaming engine drives the
 run exactly as a plain backtest does — bar by bar, feeding candles and the
 recorded books.

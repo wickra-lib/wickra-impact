@@ -28,7 +28,8 @@ report shows one partial fill.
 
 ## Model impact without a full book
 
-When you only have top-of-book depth, use an analytic curve:
+When you know how much stood in the book but not at which prices, use an analytic curve and
+give each bar a book of one level with that size:
 
 ```json
 { "...": "...", "book_model": { "kind": "square_root", "coef": 0.5 } }
