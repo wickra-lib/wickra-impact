@@ -1,8 +1,8 @@
 # Roadmap
 
-Wickra Impact is pre-1.0; the surface may change before the first release.
+Wickra Impact is pre-1.0; the surface may still change between releases.
 
-## Now (0.1.x)
+## Shipped
 
 - The order-book-walk fill engine over the inherited `wickra-backtest` types.
 - The `command_json` boundary and the reference CLI.
@@ -14,9 +14,5 @@ Wickra Impact is pre-1.0; the surface may change before the first release.
   market-impact curves).
 - Per-order impact decay and temporary-vs-permanent impact split.
 - Partial-fill and time-in-force handling against the recorded book.
-
-## Later
-
-- A first tagged release published across the language registries (USER-GO).
 
 Nothing here is a commitment; priorities follow real use.

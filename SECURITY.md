@@ -2,9 +2,8 @@
 
 ## Supported versions
 
-This project is pre-1.0 (alpha). Security fixes are applied to the latest
-released version, `0.2.3`, only; please upgrade to the newest release before
-reporting an issue.
+Security fixes are applied to the latest released version, `0.2.3`, only; please
+upgrade to the newest release before reporting an issue.
 
 | Version | Supported |
 |---------|-----------|
@@ -17,17 +16,22 @@ Please report suspected vulnerabilities privately via
 not in public issues. We aim to acknowledge within a few days and to coordinate a
 fix and disclosure timeline with you.
 
-## Codegen note (read before running the build step)
+## Scope
 
-Wickra Impact **generates code** and can **invoke `cargo` on it**. Treat it like
-any code generator that runs a compiler:
+In scope: a strategy spec, candle series or recorded order book that makes the
+library panic, and a report that differs between two languages for the same
+request. Impact reads recorded data and simulates fills against it; it sends no
+order, needs no key and compiles nothing. See [THREAT_MODEL.md](THREAT_MODEL.md).
 
-- Run it only on **trusted specs**. A spec becomes source that a build step
-  compiles and runs (`build.rs`, proc-macros, the resulting artifact).
-- Code generation itself does **no network access** and spawns no processes; only
-  the optional build step (the `build` feature, or the CLI without `--dry-run`)
-  invokes `cargo`, which then fetches and builds dependencies.
-- Compile untrusted third-party specs in a sandbox with no secrets and restricted
-  network/file-system access.
+## Is this file ours?
 
-See [THREAT_MODEL.md](THREAT_MODEL.md) for the full analysis.
+Ask GitHub, for any crate, wheel, sdist, NuGet package, jar or C ABI archive of a
+release:
+
+```bash
+gh attestation verify <file> --repo wickra-lib/wickra-impact
+```
+
+[Releases and supply chain](https://docs.wickra.org/Releases-and-Supply-Chain)
+shows a good answer and covers what the command does not: the npm packages, the
+signed tag and the dependencies.
